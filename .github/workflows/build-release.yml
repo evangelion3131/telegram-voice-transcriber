@@ -238,6 +238,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" release-assets/*/* \
+          gh release create "$GITHUB_REF_NAME" \
+            --repo evangelion3131/telegram-voice-transcriber \
+            release-assets/*/* \
             --title "$GITHUB_REF_NAME" \
             --generate-notes
