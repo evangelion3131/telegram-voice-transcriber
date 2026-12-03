@@ -225,16 +225,30 @@ jobs:
           if-no-files-found: error
 
   release:
-    name: Publish GitHub release
-    if: startsWith(github.ref, 'refs/tags/')
+    name: Assemble release packages
     needs: [windows, linux, extension]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
-          path: release-assets
+          path: downloaded-artifacts
 
-      - name: Attach packages to release
+      - name: Collect and verify packages
+        run: |
+          mkdir -p release-assets
+          cp downloaded-artifacts/windows-x64/telegram-voice-transcriber-windows-x64.zip release-assets/
+          cp downloaded-artifacts/linux-x86_64/telegram-voice-transcriber-x86_64.AppImage release-assets/
+          cp downloaded-artifacts/chrome-extension/telegram-voice-transcriber.extension.zip release-assets/
+          test "$(find release-assets -maxdepth 1 -type f | wc -l)" -eq 3
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-packages
+          path: release-assets/*
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
