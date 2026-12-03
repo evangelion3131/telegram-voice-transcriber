@@ -10,6 +10,30 @@ permissions:
   contents: write
 
 jobs:
+  extension:
+    name: Package Chrome extension
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create extension ZIP
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZIP_DEFLATED, ZipFile
+
+          files = ("manifest.json", "content.js", "styles.css", "background.js", "page-bridge.js")
+          with ZipFile("telegram-voice-transcriber.extension.zip", "w", ZIP_DEFLATED) as archive:
+              for name in files:
+                  archive.write(Path("extension") / name, arcname=name)
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chrome-extension
+          path: telegram-voice-transcriber.extension.zip
+          if-no-files-found: error
+
   windows:
     name: Build Windows package
     runs-on: windows-latest
@@ -76,7 +100,7 @@ jobs:
           Telegram Voice Transcriber
 
           Run run.bat to start the local server.
-          Install the unpacked Chrome extension from the project repository.
+          Install the unpacked Chrome extension from the extension folder or extension ZIP.
           Python, onnx-asr and ffmpeg are bundled. GigaAM model files are downloaded
           on first startup and cached in your user profile.
           '@ | Set-Content "$package\README.txt"
@@ -203,7 +227,7 @@ jobs:
   release:
     name: Publish GitHub release
     if: startsWith(github.ref, 'refs/tags/')
-    needs: [windows, linux]
+    needs: [windows, linux, extension]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
