@@ -185,6 +185,21 @@ jobs:
           cat > AppDir/AppRun <<'EOF'
           #!/bin/sh
           HERE="$(dirname "$(readlink -f "$0")")"
+          if [ ! -t 1 ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && [ -z "${TELEGRAM_VOICE_TRANSCRIBER_IN_TERMINAL:-}" ]; then
+            export TELEGRAM_VOICE_TRANSCRIBER_IN_TERMINAL=1
+            if command -v x-terminal-emulator >/dev/null 2>&1; then
+              exec x-terminal-emulator -e "$HERE/AppRun" "$@"
+            elif command -v gnome-terminal >/dev/null 2>&1; then
+              exec gnome-terminal -- "$HERE/AppRun" "$@"
+            elif command -v konsole >/dev/null 2>&1; then
+              exec konsole -e "$HERE/AppRun" "$@"
+            elif command -v xterm >/dev/null 2>&1; then
+              exec xterm -e "$HERE/AppRun" "$@"
+            else
+              echo "No terminal emulator found; run this AppImage from a terminal." >&2
+              exit 1
+            fi
+          fi
           export PATH="$HERE/usr/bin:$PATH"
           export LD_LIBRARY_PATH="$HERE/usr/lib/ffmpeg${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           export GIGAAM_WORKER="$HERE/usr/bin/transcriber-worker"
