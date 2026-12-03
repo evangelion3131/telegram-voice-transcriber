@@ -10,7 +10,8 @@ Workflow собирает три пакета: ZIP для Windows x64, AppImage 
 
 1. Откройте вкладку **Actions** репозитория.
 2. Выберите **Build release packages** → **Run workflow**.
-3. После завершения скачайте `windows-x64`, `linux-x86_64` или `chrome-extension` в разделе Artifacts.
+3. Необязательно: чтобы опубликовать GitHub Release для уже существующего тега, укажите его в поле `release_tag` (например, `v0.1.0`). Если оставить поле пустым, workflow только соберёт пакеты.
+4. После завершения скачайте `windows-x64`, `linux-x86_64`, `chrome-extension` или общий комплект `release-packages` в разделе Artifacts.
 
 Чтобы опубликовать GitHub Release со сборками, создайте и отправьте тег, например `v0.1.0`:
 
