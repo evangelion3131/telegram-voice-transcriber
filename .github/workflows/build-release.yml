@@ -1,0 +1,217 @@
+name: Build release packages
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    name: Build Windows package
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install transcription runtime
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "onnx-asr[cpu,hub]" pyinstaller
+
+      - name: Test and build Go server
+        shell: pwsh
+        run: |
+          go test ./...
+          New-Item -ItemType Directory -Force dist | Out-Null
+          go build -trimpath -ldflags="-s -w" -o dist/telegram-voice-transcriber.exe .
+
+      - name: Bundle Python transcription worker
+        run: >-
+          python -m PyInstaller --clean --noconfirm --onefile
+          --name transcriber-worker
+          --collect-all onnx_asr
+          --collect-all onnxruntime
+          --collect-all huggingface_hub
+          --collect-all tokenizers
+          --collect-all yaml
+          transcriber.py
+
+      - name: Bundle FFmpeg and prepare package
+        shell: pwsh
+        run: |
+          $archive = "$env:RUNNER_TEMP\ffmpeg.zip"
+          Invoke-WebRequest `
+            -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-win64-lgpl.zip" `
+            -OutFile $archive
+          Expand-Archive -Path $archive -DestinationPath "$env:RUNNER_TEMP\ffmpeg" -Force
+
+          $ffmpegRoot = Get-ChildItem "$env:RUNNER_TEMP\ffmpeg" -Directory | Select-Object -First 1
+          $package = "dist\telegram-voice-transcriber-windows-x64"
+          New-Item -ItemType Directory -Force "$package\ffmpeg" | Out-Null
+          Copy-Item "dist\telegram-voice-transcriber.exe" $package
+          Copy-Item "dist\transcriber-worker.exe" $package
+          Copy-Item "$($ffmpegRoot.FullName)\bin\*" "$package\ffmpeg" -Recurse -Force
+          Invoke-WebRequest `
+            -Uri "https://raw.githubusercontent.com/FFmpeg/FFmpeg/master/COPYING.LGPLv2.1" `
+            -OutFile "$package\FFmpeg-LGPL.txt"
+          @'
+          @echo off
+          set "ROOT=%~dp0"
+          set "PATH=%ROOT%ffmpeg;%PATH%"
+          set "GIGAAM_WORKER=%ROOT%transcriber-worker.exe"
+          "%ROOT%telegram-voice-transcriber.exe" %*
+          '@ | Set-Content "$package\run.bat"
+          @'
+          Telegram Voice Transcriber
+
+          Run run.bat to start the local server.
+          Install the unpacked Chrome extension from the project repository.
+          Python, onnx-asr and ffmpeg are bundled. GigaAM model files are downloaded
+          on first startup and cached in your user profile.
+          '@ | Set-Content "$package\README.txt"
+          Compress-Archive -Path "$package\*" `
+            -DestinationPath "dist\telegram-voice-transcriber-windows-x64.zip" -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: dist/telegram-voice-transcriber-windows-x64.zip
+          if-no-files-found: error
+
+  linux:
+    name: Build Linux AppImage
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install transcription runtime and AppImage tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "onnx-asr[cpu,hub]" pyinstaller
+          sudo apt-get update
+          sudo apt-get install -y patchelf libfuse2
+
+      - name: Test and build Go server
+        run: |
+          go test ./...
+          mkdir -p dist
+          go build -trimpath -ldflags="-s -w" -o dist/telegram-voice-transcriber .
+
+      - name: Bundle Python transcription worker
+        run: |
+          python -m PyInstaller --clean --noconfirm --onefile \
+            --name transcriber-worker \
+            --collect-all onnx_asr \
+            --collect-all onnxruntime \
+            --collect-all huggingface_hub \
+            --collect-all tokenizers \
+            --collect-all yaml \
+            transcriber.py
+
+      - name: Prepare AppDir
+        run: |
+          mkdir -p AppDir/usr/bin AppDir/usr/lib AppDir/usr/share/applications
+
+          curl -fL \
+            https://github.com/BtbN/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-linux64-lgpl.tar.xz \
+            -o "$RUNNER_TEMP/ffmpeg.tar.xz"
+          mkdir -p "$RUNNER_TEMP/ffmpeg"
+          tar -xJf "$RUNNER_TEMP/ffmpeg.tar.xz" -C "$RUNNER_TEMP/ffmpeg"
+          ffmpeg_bin="$(find "$RUNNER_TEMP/ffmpeg" -type f -name ffmpeg -print -quit)"
+          test -n "$ffmpeg_bin"
+          ffmpeg_root="$(dirname "$ffmpeg_bin")"
+          cp -a "$ffmpeg_root/." AppDir/usr/bin/
+
+          ffmpeg_libs="$(dirname "$ffmpeg_root")/lib"
+          if [ -d "$ffmpeg_libs" ]; then
+            mkdir -p AppDir/usr/lib/ffmpeg
+            cp -a "$ffmpeg_libs/." AppDir/usr/lib/ffmpeg/
+          fi
+
+          cp dist/telegram-voice-transcriber AppDir/usr/bin/
+          cp dist/transcriber-worker AppDir/usr/bin/
+          curl -fL \
+            https://raw.githubusercontent.com/FFmpeg/FFmpeg/master/COPYING.LGPLv2.1 \
+            -o AppDir/FFmpeg-LGPL.txt
+
+          cat > AppDir/AppRun <<'EOF'
+          #!/bin/sh
+          HERE="$(dirname "$(readlink -f "$0")")"
+          export PATH="$HERE/usr/bin:$PATH"
+          export LD_LIBRARY_PATH="$HERE/usr/lib/ffmpeg${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          export GIGAAM_WORKER="$HERE/usr/bin/transcriber-worker"
+          exec "$HERE/usr/bin/telegram-voice-transcriber" "$@"
+          EOF
+          chmod +x AppDir/AppRun
+
+          cat > AppDir/telegram-voice-transcriber.desktop <<'EOF'
+          [Desktop Entry]
+          Type=Application
+          Name=Telegram Voice Transcriber
+          Exec=telegram-voice-transcriber
+          Icon=telegram-voice-transcriber
+          Categories=Utility;
+          Terminal=true
+          EOF
+
+          mkdir -p AppDir/usr/share/icons/hicolor/scalable/apps
+          cat > AppDir/usr/share/icons/hicolor/scalable/apps/telegram-voice-transcriber.svg <<'EOF'
+          <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+            <rect width="64" height="64" rx="14" fill="#3390ec"/>
+            <path d="M12 30 51 13 40 52 29 38 22 46v-13z" fill="#fff"/>
+          </svg>
+          EOF
+
+      - name: Create AppImage
+        run: |
+          curl -fL \
+            https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage \
+            -o "$RUNNER_TEMP/appimagetool"
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          mkdir -p dist
+          ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 \
+            "$RUNNER_TEMP/appimagetool" AppDir \
+            dist/telegram-voice-transcriber-x86_64.AppImage
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-x86_64
+          path: dist/telegram-voice-transcriber-x86_64.AppImage
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub release
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+
+      - name: Attach packages to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release-assets/*/* \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes

@@ -45,10 +45,15 @@ type gigaAMTranscriber struct {
 }
 
 func newGigaAMTranscriber() (*gigaAMTranscriber, error) {
-	python := getenv("GIGAAM_PYTHON", "python3")
 	model := getenv("GIGAAM_MODEL", "gigaam-v3-e2e-ctc")
-	script := getenv("GIGAAM_SCRIPT", "transcriber.py")
-	cmd := exec.Command(python, script, model)
+	var cmd *exec.Cmd
+	if worker := os.Getenv("GIGAAM_WORKER"); worker != "" {
+		cmd = exec.Command(worker, model)
+	} else {
+		python := getenv("GIGAAM_PYTHON", "python3")
+		script := getenv("GIGAAM_SCRIPT", "transcriber.py")
+		cmd = exec.Command(python, script, model)
+	}
 
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
