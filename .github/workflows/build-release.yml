@@ -260,6 +260,6 @@ jobs:
         run: |
           gh release create "$RELEASE_TAG" \
             --repo evangelion3131/telegram-voice-transcriber \
-            release-assets/*/* \
+            release-assets/* \
             --title "$RELEASE_TAG" \
             --generate-notes
