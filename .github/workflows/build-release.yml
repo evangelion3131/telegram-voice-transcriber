@@ -180,6 +180,8 @@ jobs:
             <path d="M12 30 51 13 40 52 29 38 22 46v-13z" fill="#fff"/>
           </svg>
           EOF
+          cp AppDir/usr/share/icons/hicolor/scalable/apps/telegram-voice-transcriber.svg \
+            AppDir/telegram-voice-transcriber.svg
 
       - name: Create AppImage
         run: |
