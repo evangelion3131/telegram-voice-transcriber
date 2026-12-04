@@ -1,6 +1,6 @@
 (() => {
   const CHANNEL = "telegram-voice-transcriber";
-  const BRIDGE_VERSION = "0.1.37";
+  const BRIDGE_VERSION = "0.1.3";
   const MAX_PROGRESSIVE_AUDIO_BYTES = 25 * 1024 * 1024;
   const PROGRESSIVE_AUDIO_PART_BYTES = 512 * 1024;
 

@@ -2,7 +2,7 @@ const BUTTON_CLASS = "telegram-voice-transcriber-button";
 const MEDIA_ROW_CLASS = "telegram-voice-transcriber-row";
 const CONTROLS_CLASS = "telegram-voice-transcriber-controls";
 const RESULT_CLASS = "telegram-voice-transcriber-result";
-const CONTENT_VERSION = "0.1.37";
+const CONTENT_VERSION = "0.1.3";
 const VOICE_CONTAINER_SELECTOR = ".audio.is-voice, .message-content.voice .Audio";
 const TELEGRAM_BUTTON_SELECTOR =
   ".audio-to-text-button, .bubble-beside-button--transcribe, .transcribe-button";
