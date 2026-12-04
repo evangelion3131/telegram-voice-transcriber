@@ -13,3 +13,4 @@ model/
 *.ogg
 *.opus
 *.mp3
+transcriber.log
