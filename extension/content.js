@@ -1,4 +1,5 @@
 const BUTTON_CLASS = "telegram-voice-transcriber-button";
+const CONTROLS_CLASS = "telegram-voice-transcriber-controls";
 const RESULT_CLASS = "telegram-voice-transcriber-result";
 const TELEGRAM_BUTTON_SELECTOR =
   ".audio-to-text-button, .bubble-beside-button--transcribe";
@@ -32,13 +33,50 @@ function findMediaContainer(element) {
   return messageContainer || element.parentElement;
 }
 
-function fetchAudioFromPage(button) {
+function collect(root, selector) {
+  const elements = [];
+  if (root instanceof Element && root.matches(selector)) elements.push(root);
+  elements.push(...root.querySelectorAll(selector));
+  return elements;
+}
+
+function hasTelegramButton(container) {
+  const message = container.closest(".bubble") || container;
+  return message.matches(TELEGRAM_BUTTON_SELECTOR) ||
+    message.querySelector(TELEGRAM_BUTTON_SELECTOR) !== null;
+}
+
+function ensureControls(container) {
+  let controls = container.nextElementSibling;
+  if (!controls?.classList.contains(CONTROLS_CLASS)) {
+    controls = document.createElement("div");
+    controls.className = CONTROLS_CLASS;
+    container.insertAdjacentElement("afterend", controls);
+  }
+  return controls;
+}
+
+function removeFallbackButton(container) {
+  const controls = container.nextElementSibling;
+  if (!controls?.classList.contains(CONTROLS_CLASS)) return;
+
+  controls.querySelector(`.${BUTTON_CLASS}`)?.remove();
+  if (controls.childElementCount === 0) controls.remove();
+}
+
+function fetchAudioFromPage(button, container) {
   const requestId = crypto.randomUUID();
   button.dataset.localTranscriberRequest = requestId;
+  container.dataset.localTranscriberContainer = requestId;
 
   return new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => {
+    const cleanup = () => {
       window.removeEventListener("message", onMessage);
+      delete button.dataset.localTranscriberRequest;
+      delete container.dataset.localTranscriberContainer;
+    };
+    const timeout = setTimeout(() => {
+      cleanup();
       reject(new Error("Таймаут при чтении медиа из плеера Telegram"));
     }, 15000);
 
@@ -55,7 +93,7 @@ function fetchAudioFromPage(button) {
       }
 
       clearTimeout(timeout);
-      window.removeEventListener("message", onMessage);
+      cleanup();
       if (!data.ok) {
         reject(new Error(data.error || "Плеер Telegram не вернул медиа"));
         return;
@@ -75,18 +113,18 @@ function fetchAudioFromPage(button) {
   });
 }
 
-async function getAudioBytes(button) {
-  return fetchAudioFromPage(button);
+async function getAudioBytes(button, container) {
+  return fetchAudioFromPage(button, container);
 }
 
 function ensureResult(container) {
-  const parent = container.parentElement || container;
-  let result = parent.querySelector(`:scope > .${RESULT_CLASS}`);
+  const controls = ensureControls(container);
+  let result = controls.querySelector(`.${RESULT_CLASS}`);
   if (!result) {
     result = document.createElement("div");
     result.className = RESULT_CLASS;
     result.hidden = true;
-    container.insertAdjacentElement("afterend", result);
+    controls.appendChild(result);
   }
   return result;
 }
@@ -110,7 +148,7 @@ function transcribeFromButton(button, container) {
     result.textContent = "Распознавание...";
 
     const resetBusy = () => button.setAttribute("aria-busy", "false");
-    getAudioBytes(button)
+    getAudioBytes(button, container)
       .then(
         (audio) =>
           new Promise((resolve) => {
@@ -144,34 +182,60 @@ function transcribeFromButton(button, container) {
 }
 
 function scan(root) {
-  const nativeButtons = [];
-  if (root instanceof Element && root.matches(TELEGRAM_BUTTON_SELECTOR)) {
-    nativeButtons.push(root);
-  }
-  nativeButtons.push(...root.querySelectorAll(TELEGRAM_BUTTON_SELECTOR));
-
-  for (const button of nativeButtons) {
+  for (const button of collect(root, TELEGRAM_BUTTON_SELECTOR)) {
     const container = findMediaContainer(button);
     if (container) transcribeFromButton(button, container);
   }
 
-  const audioElements = [];
-  if (root instanceof HTMLAudioElement) audioElements.push(root);
-  audioElements.push(...root.querySelectorAll("audio"));
-
-  for (const audio of audioElements) {
-    const container = findMediaContainer(audio);
-    if (!container || container.querySelector(TELEGRAM_BUTTON_SELECTOR)) continue;
-    if (container.querySelector(`.${BUTTON_CLASS}`)) continue;
-
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = BUTTON_CLASS;
-    button.textContent = "Расшифровать";
-    button.setAttribute("aria-label", "Расшифровать голосовое сообщение");
-    container.appendChild(button);
-    transcribeFromButton(button, container);
+  const voiceContainers = collect(root, ".audio.is-voice");
+  for (const container of voiceContainers) {
+    if (hasTelegramButton(container)) {
+      removeFallbackButton(container);
+    } else {
+      addLocalButton(container);
+    }
   }
+
+  const videos = collect(root, "video, .media-video");
+  for (const video of videos) {
+    const container =
+      video.closest(".bubble-content") ||
+      video.closest(".bubble") ||
+      video.closest(".attachment.media-container") ||
+      video.parentElement;
+    if (container) {
+      if (hasTelegramButton(container)) {
+        removeFallbackButton(container);
+      } else {
+        addLocalButton(container);
+      }
+    }
+  }
+
+  const audioElements = collect(root, "audio");
+  for (const audio of audioElements) {
+    if (audio.closest(".audio.is-voice")) continue;
+    const container = findMediaContainer(audio);
+    if (!container) continue;
+    if (hasTelegramButton(container)) {
+      removeFallbackButton(container);
+    } else {
+      addLocalButton(container);
+    }
+  }
+}
+
+function addLocalButton(container) {
+  const controls = ensureControls(container);
+  if (controls.querySelector(`.${BUTTON_CLASS}`)) return;
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = BUTTON_CLASS;
+  button.textContent = "Расшифровать";
+  button.setAttribute("aria-label", "Расшифровать сообщение локально");
+  controls.prepend(button);
+  transcribeFromButton(button, container);
 }
 
 scan(document);

@@ -38,7 +38,7 @@ The target system has two processes:
 1. **Chrome MV3 extension**
    - Runs a content script on `https://web.telegram.org/a/*` and `https://web.telegram.org/k/*`.
    - Detects dynamically inserted voice-message controls with `MutationObserver`.
-   - Intercepts Telegram's built-in transcription controls for voice and round-video messages. The MAIN-world `extension/page-bridge.js` reads Telegram's page-owned audio/video media object; `extension/content.js` sends the bytes to the service worker and renders status plus transcript text beside/below the media.
+   - Uses Telegram's built-in transcription controls when present and adds a local fallback button to voice/video messages where they are absent. The MAIN-world `extension/page-bridge.js` reads Telegram's page-owned audio/video media object; `extension/content.js` sends the bytes to the service worker and renders status plus transcript text beside/below the media.
    - Uses a local HTTP server for the initial implementation. Native Messaging is more setup-intensive and less convenient for binary HTTP payloads, while a loopback JSON/audio API is sufficient for a single-user desktop app. Keep CORS restricted to the extension origin and only listen on loopback.
 
 2. **Go local backend**
