@@ -67,7 +67,7 @@ jobs:
 
       - name: Bundle Python transcription worker
         run: >-
-          python -m PyInstaller --clean --noconfirm --onefile
+          python -m PyInstaller --clean --noconfirm --onedir
           --name transcriber-worker
           --collect-all onnx_asr
           --collect-all onnxruntime
@@ -89,8 +89,9 @@ jobs:
           $ffmpegRoot = Get-ChildItem "$env:RUNNER_TEMP\ffmpeg" -Directory | Select-Object -First 1
           $package = "dist\telegram-voice-transcriber-windows-x64"
           New-Item -ItemType Directory -Force "$package\ffmpeg" | Out-Null
+          New-Item -ItemType Directory -Force "$package\worker" | Out-Null
           Copy-Item "dist\telegram-voice-transcriber.exe" $package
-          Copy-Item "dist\transcriber-worker.exe" $package
+          Copy-Item "dist\transcriber-worker\*" "$package\worker" -Recurse -Force
           Copy-Item "$($ffmpegRoot.FullName)\bin\*" "$package\ffmpeg" -Recurse -Force
           Invoke-WebRequest `
             -Uri "https://raw.githubusercontent.com/FFmpeg/FFmpeg/master/COPYING.LGPLv2.1" `
@@ -99,7 +100,7 @@ jobs:
           @echo off
           set "ROOT=%~dp0"
           set "PATH=%ROOT%ffmpeg;%PATH%"
-          set "GIGAAM_WORKER=%ROOT%transcriber-worker.exe"
+          set "GIGAAM_WORKER=%ROOT%worker\transcriber-worker.exe"
           "%ROOT%telegram-voice-transcriber.exe" %*
           '@ | Set-Content "$package\run.bat"
           @'
@@ -107,7 +108,7 @@ jobs:
 
           Run run.bat to start the local server.
           Install the unpacked Chrome extension from the extension folder or extension ZIP.
-          CUDA-enabled ONNX Runtime, CUDA/cuDNN libraries and ffmpeg are bundled.
+          Python worker, onnx-asr, CUDA-enabled ONNX Runtime, CUDA/cuDNN libraries and ffmpeg are bundled.
           An NVIDIA driver compatible with CUDA 12.8 is required for GPU inference;
           otherwise the worker falls back to CPU. GigaAM model files are downloaded
           on first startup and cached in your user profile.
@@ -150,7 +151,7 @@ jobs:
 
       - name: Bundle Python transcription worker
         run: |
-          python -m PyInstaller --clean --noconfirm --onefile \
+          python -m PyInstaller --clean --noconfirm --onedir \
             --name transcriber-worker \
             --collect-all onnx_asr \
             --collect-all onnxruntime \
@@ -181,7 +182,8 @@ jobs:
           fi
 
           cp dist/telegram-voice-transcriber AppDir/usr/bin/
-          cp dist/transcriber-worker AppDir/usr/bin/
+          mkdir -p AppDir/usr/lib/transcriber-worker
+          cp -a dist/transcriber-worker/. AppDir/usr/lib/transcriber-worker/
           curl -fL \
             https://raw.githubusercontent.com/FFmpeg/FFmpeg/master/COPYING.LGPLv2.1 \
             -o AppDir/FFmpeg-LGPL.txt
@@ -206,7 +208,7 @@ jobs:
           fi
           export PATH="$HERE/usr/bin:$PATH"
           export LD_LIBRARY_PATH="$HERE/usr/lib/ffmpeg${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-          export GIGAAM_WORKER="$HERE/usr/bin/transcriber-worker"
+          export GIGAAM_WORKER="$HERE/usr/lib/transcriber-worker/transcriber-worker"
           exec "$HERE/usr/bin/telegram-voice-transcriber" "$@"
           EOF
           chmod +x AppDir/AppRun
