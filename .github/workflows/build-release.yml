@@ -71,7 +71,12 @@ jobs:
           --name transcriber-worker
           --collect-all onnx_asr
           --collect-all onnxruntime
-          --collect-all nvidia
+          --collect-all nvidia.cublas
+          --collect-all nvidia.cuda_nvrtc
+          --collect-all nvidia.cuda_runtime
+          --collect-all nvidia.cudnn
+          --collect-all nvidia.cufft
+          --collect-all nvidia.nvjitlink
           --collect-all huggingface_hub
           --collect-all tokenizers
           --collect-all yaml
@@ -88,6 +93,8 @@ jobs:
 
           $ffmpegRoot = Get-ChildItem "$env:RUNNER_TEMP\ffmpeg" -Directory | Select-Object -First 1
           $package = "dist\telegram-voice-transcriber-windows-x64"
+          Get-ChildItem "dist\transcriber-worker" -Filter "onnxruntime_providers_tensorrt.dll" -Recurse |
+            Remove-Item -Force
           New-Item -ItemType Directory -Force "$package\ffmpeg" | Out-Null
           New-Item -ItemType Directory -Force "$package\worker" | Out-Null
           Copy-Item "dist\telegram-voice-transcriber.exe" $package
@@ -155,7 +162,12 @@ jobs:
             --name transcriber-worker \
             --collect-all onnx_asr \
             --collect-all onnxruntime \
-            --collect-all nvidia \
+            --collect-all nvidia.cublas \
+            --collect-all nvidia.cuda_nvrtc \
+            --collect-all nvidia.cuda_runtime \
+            --collect-all nvidia.cudnn \
+            --collect-all nvidia.cufft \
+            --collect-all nvidia.nvjitlink \
             --collect-all huggingface_hub \
             --collect-all tokenizers \
             --collect-all yaml \
@@ -163,6 +175,8 @@ jobs:
 
       - name: Prepare AppDir
         run: |
+          find dist/transcriber-worker -type f \
+            -name 'libonnxruntime_providers_tensorrt.so' -delete
           mkdir -p AppDir/usr/bin AppDir/usr/lib AppDir/usr/share/applications
 
           curl -fL \
@@ -266,6 +280,13 @@ jobs:
           cp downloaded-artifacts/linux-x86_64/telegram-voice-transcriber-x86_64.AppImage release-assets/
           cp downloaded-artifacts/chrome-extension/telegram-voice-transcriber.extension.zip release-assets/
           test "$(find release-assets -maxdepth 1 -type f | wc -l)" -eq 3
+          for asset in release-assets/*; do
+            size="$(stat -c '%s' "$asset")"
+            if [ "$size" -ge 2147483648 ]; then
+              echo "Release asset exceeds GitHub's 2 GiB limit: $asset ($size bytes)" >&2
+              exit 1
+            fi
+          done
 
       - uses: actions/upload-artifact@v4
         with:
