@@ -61,6 +61,7 @@ jobs:
           python -m pip install "onnx-asr[gpu,hub] @ git+https://github.com/istupakov/onnx-asr.git@bfb74a81f8c0e8d695f046ce5b6df40c619ef43d" "onnxruntime-gpu[cuda,cudnn]==1.26.0" pyinstaller
 
       - name: Create CUDA runtime archive
+        shell: bash
         run: |
           python - <<'PY'
           import site
