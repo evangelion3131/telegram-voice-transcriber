@@ -42,6 +42,8 @@ jobs:
   windows:
     name: Build Windows package
     runs-on: windows-latest
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name) || 'dev' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -58,12 +60,40 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install "onnx-asr[gpu,hub] @ git+https://github.com/istupakov/onnx-asr.git@bfb74a81f8c0e8d695f046ce5b6df40c619ef43d" "onnxruntime-gpu[cuda,cudnn]==1.26.0" pyinstaller
 
+      - name: Create CUDA runtime archive
+        run: |
+          python - <<'PY'
+          import site
+          import zipfile
+          from pathlib import Path
+
+          package_root = Path(site.getsitepackages()[0]) / "nvidia"
+          components = ("cublas", "cuda_nvrtc", "cuda_runtime", "cudnn", "curand", "nvjitlink")
+          libraries = {}
+          for component in components:
+              for path in (package_root / component / "bin").glob("*.dll"):
+                  if path.name in libraries:
+                      raise RuntimeError(f"duplicate CUDA library: {path.name}")
+                  libraries[path.name] = path
+          required = {"cublas64_12.dll", "cudart64_12.dll", "curand64_10.dll", "cudnn64_9.dll"}
+          if not required.issubset(libraries):
+              raise RuntimeError(f"missing CUDA DLLs: {sorted(required - libraries.keys())}")
+          output = Path("dist/telegram-voice-transcriber-cuda-runtime-windows-x64.zip")
+          output.parent.mkdir(parents=True, exist_ok=True)
+          with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+              for name, path in sorted(libraries.items()):
+                  archive.write(path, arcname=name)
+          print(f"Archived {len(libraries)} CUDA DLLs")
+          PY
+
       - name: Test and build Go server
         shell: pwsh
         run: |
           go test ./...
           New-Item -ItemType Directory -Force dist | Out-Null
-          go build -trimpath -ldflags="-s -w" -o dist/telegram-voice-transcriber.exe .
+          $cudaRuntimeSHA256 = (Get-FileHash "dist/telegram-voice-transcriber-cuda-runtime-windows-x64.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+          $ldflags = "-s -w -X main.releaseTag=$env:RELEASE_TAG -X main.cudaRuntimeSHA256=$cudaRuntimeSHA256"
+          go build -trimpath -ldflags="$ldflags" -o dist/telegram-voice-transcriber.exe .
 
       - name: Bundle Python transcription worker
         run: >-
@@ -71,12 +101,6 @@ jobs:
           --name transcriber-worker
           --collect-all onnx_asr
           --collect-all onnxruntime
-          --collect-all nvidia.cublas
-          --collect-all nvidia.cuda_nvrtc
-          --collect-all nvidia.cuda_runtime
-          --collect-all nvidia.cudnn
-          --collect-all nvidia.curand
-          --collect-all nvidia.nvjitlink
           --collect-all huggingface_hub
           --collect-all tokenizers
           --collect-all yaml
@@ -115,7 +139,8 @@ jobs:
 
           Run run.bat to start the local server.
           Install the unpacked Chrome extension from the extension folder or extension ZIP.
-          Python worker, onnx-asr, CUDA-enabled ONNX Runtime, CUDA/cuDNN libraries and ffmpeg are bundled.
+          Python worker, onnx-asr, CUDA-enabled ONNX Runtime and ffmpeg are bundled.
+          CUDA/cuDNN runtime libraries are downloaded on first startup when an NVIDIA GPU is detected.
           An NVIDIA driver compatible with CUDA 12.8 is required for GPU inference;
           otherwise the worker falls back to CPU. GigaAM model files are downloaded
           on first startup and cached in your user profile.
@@ -129,9 +154,18 @@ jobs:
           path: dist/telegram-voice-transcriber-windows-x64.zip
           if-no-files-found: error
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-cuda-runtime
+          path: dist/telegram-voice-transcriber-cuda-runtime-windows-x64.zip
+          if-no-files-found: error
+          compression-level: 0
+
   linux:
     name: Build Linux AppImage
     runs-on: ubuntu-22.04
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name) || 'dev' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -150,11 +184,38 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y patchelf libfuse2
 
+      - name: Create CUDA runtime archive
+        run: |
+          python - <<'PY'
+          import site
+          import tarfile
+          from pathlib import Path
+
+          package_root = Path(site.getsitepackages()[0]) / "nvidia"
+          components = ("cublas", "cuda_nvrtc", "cuda_runtime", "cudnn", "curand", "nvjitlink")
+          libraries = {}
+          for component in components:
+              for path in (package_root / component / "lib").glob("*.so*"):
+                  if path.name in libraries:
+                      raise RuntimeError(f"duplicate CUDA library: {path.name}")
+                  libraries[path.name] = path
+          required = {"libcublas.so.12", "libcudart.so.12", "libcurand.so.10", "libcudnn.so.9"}
+          if not required.issubset(libraries):
+              raise RuntimeError(f"missing CUDA libraries: {sorted(required - libraries.keys())}")
+          output = Path("dist/telegram-voice-transcriber-cuda-runtime-linux-x86_64.tar.gz")
+          output.parent.mkdir(parents=True, exist_ok=True)
+          with tarfile.open(output, "w:gz", compresslevel=6) as archive:
+              for name, path in sorted(libraries.items()):
+                  archive.add(path, arcname=name, recursive=False)
+          print(f"Archived {len(libraries)} CUDA libraries")
+          PY
+
       - name: Test and build Go server
         run: |
           go test ./...
           mkdir -p dist
-          go build -trimpath -ldflags="-s -w" -o dist/telegram-voice-transcriber .
+          cuda_runtime_sha256="$(sha256sum dist/telegram-voice-transcriber-cuda-runtime-linux-x86_64.tar.gz | cut -d' ' -f1)"
+          go build -trimpath -ldflags="-s -w -X main.releaseTag=$RELEASE_TAG -X main.cudaRuntimeSHA256=$cuda_runtime_sha256" -o dist/telegram-voice-transcriber .
 
       - name: Bundle Python transcription worker
         run: |
@@ -162,12 +223,6 @@ jobs:
             --name transcriber-worker \
             --collect-all onnx_asr \
             --collect-all onnxruntime \
-            --collect-all nvidia.cublas \
-            --collect-all nvidia.cuda_nvrtc \
-            --collect-all nvidia.cuda_runtime \
-            --collect-all nvidia.cudnn \
-            --collect-all nvidia.curand \
-            --collect-all nvidia.nvjitlink \
             --collect-all huggingface_hub \
             --collect-all tokenizers \
             --collect-all yaml \
@@ -264,6 +319,13 @@ jobs:
           path: dist/telegram-voice-transcriber-x86_64.AppImage
           if-no-files-found: error
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-cuda-runtime
+          path: dist/telegram-voice-transcriber-cuda-runtime-linux-x86_64.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+
   release:
     name: Assemble release packages
     needs: [windows, linux, extension]
@@ -279,7 +341,9 @@ jobs:
           cp downloaded-artifacts/windows-x64/telegram-voice-transcriber-windows-x64.zip release-assets/
           cp downloaded-artifacts/linux-x86_64/telegram-voice-transcriber-x86_64.AppImage release-assets/
           cp downloaded-artifacts/chrome-extension/telegram-voice-transcriber.extension.zip release-assets/
-          test "$(find release-assets -maxdepth 1 -type f | wc -l)" -eq 3
+          cp downloaded-artifacts/windows-cuda-runtime/telegram-voice-transcriber-cuda-runtime-windows-x64.zip release-assets/
+          cp downloaded-artifacts/linux-cuda-runtime/telegram-voice-transcriber-cuda-runtime-linux-x86_64.tar.gz release-assets/
+          test "$(find release-assets -maxdepth 1 -type f | wc -l)" -eq 5
           for asset in release-assets/*; do
             size="$(stat -c '%s' "$asset")"
             if [ "$size" -ge 2147483648 ]; then
@@ -307,7 +371,7 @@ jobs:
               release-assets/*
             gh release edit "$RELEASE_TAG" \
               --repo evangelion3131/telegram-voice-transcriber \
-              --notes "NVIDIA CUDA GPU inference is enabled with CPU fallback. GPU use requires an NVIDIA driver compatible with CUDA 12.8."
+              --notes "NVIDIA CUDA GPU inference is enabled with CPU fallback. CUDA/cuDNN libraries are downloaded on first startup when an NVIDIA GPU is detected; progress is shown in the server console. GPU use requires an NVIDIA driver compatible with CUDA 12.8."
           else
             gh release create "$RELEASE_TAG" \
               --repo evangelion3131/telegram-voice-transcriber \

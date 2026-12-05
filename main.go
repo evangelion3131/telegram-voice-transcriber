@@ -31,6 +31,9 @@ const (
 	apiKey            = "9a2d3085f3831e75f4b8876f7a3a1d418a19ee4dea74a2e6141b4a8c85732707"
 )
 
+var releaseTag = "dev"
+var cudaRuntimeSHA256 = ""
+
 var allowedOrigins = map[string]struct{}{
 	"chrome-extension://cedpkljacgmifoeokaddbogbfmaamkal": {},
 }
@@ -523,6 +526,7 @@ func main() {
 	host := getenv("HOST", defaultHost)
 	port := getenv("PORT", defaultPort)
 
+	prepareCudaRuntime()
 	initialTranscriber, err := newGigaAMTranscriber()
 	if err != nil {
 		log.Fatalf("Cannot initialize GigaAM: %v", err)

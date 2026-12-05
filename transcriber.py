@@ -76,7 +76,7 @@ def load_model():
         preload_dlls = getattr(ort, "preload_dlls", None)
         if preload_dlls:
             try:
-                preload_dlls(directory="")
+                preload_dlls(directory=os.environ.get("GIGAAM_CUDA_LIB_DIR", ""))
             except Exception:
                 logger.warning("could not preload CUDA/cuDNN libraries", exc_info=True)
         try:

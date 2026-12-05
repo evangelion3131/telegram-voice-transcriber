@@ -4,14 +4,14 @@
 
 ## Готовые сборки
 
-Workflow собирает три пакета: ZIP для Windows x64, AppImage для Linux x86_64 и `telegram-voice-transcriber.extension.zip` с файлами расширения. В Windows/Linux пакетах входят сервер, Python-воркер, CUDA-enabled ONNX Runtime, библиотеки CUDA/cuDNN и `ffmpeg`. Для GPU-распознавания нужна NVIDIA-видеокарта и драйвер с поддержкой CUDA 12.8; если CUDA недоступна, воркер использует CPU. Модель GigaAM в пакеты не включена: при первом запуске она скачивается с Hugging Face и сохраняется в пользовательском кэше.
+Workflow публикует ZIP для Windows x64, AppImage для Linux x86_64, `telegram-voice-transcriber.extension.zip` и отдельные CUDA runtime-архивы для Windows/Linux. Основные пакеты содержат сервер, Python-воркер, CUDA-enabled ONNX Runtime и `ffmpeg`; тяжёлые библиотеки CUDA/cuDNN скачиваются в пользовательский кэш при первом запуске, если `nvidia-smi` обнаруживает NVIDIA GPU. Ход загрузки и распаковки отображается в консоли сервера. Для первого GPU-запуска нужен интернет и NVIDIA-драйвер, совместимый с CUDA 12.8; после установки runtime повторно не скачивается. Если GPU или runtime недоступны, воркер использует CPU. Модель GigaAM в пакеты не включена: при первом запуске она скачивается с Hugging Face и сохраняется в пользовательском кэше.
 
 Сборки создаются автоматически при публикации тега `v...` и вручную:
 
 1. Откройте вкладку **Actions** репозитория.
 2. Выберите **Build release packages** → **Run workflow**.
 3. Необязательно: чтобы опубликовать GitHub Release для уже существующего тега, укажите его в поле `release_tag` (например, `v0.1.0`). Если оставить поле пустым, workflow только соберёт пакеты.
-4. После завершения скачайте `windows-x64`, `linux-x86_64`, `chrome-extension` или общий комплект `release-packages` в разделе Artifacts.
+4. После завершения скачайте `windows-x64`, `linux-x86_64`, `chrome-extension` или общий комплект `release-packages` в разделе Artifacts. CUDA runtime assets скачиваются автоматически приложением и вручную устанавливать их не нужно.
 
 Чтобы опубликовать GitHub Release со сборками, создайте и отправьте тег, например `v0.1.0`:
 
