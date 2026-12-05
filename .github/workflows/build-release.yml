@@ -75,7 +75,7 @@ jobs:
           --collect-all nvidia.cuda_nvrtc
           --collect-all nvidia.cuda_runtime
           --collect-all nvidia.cudnn
-          --collect-all nvidia.cufft
+          --collect-all nvidia.curand
           --collect-all nvidia.nvjitlink
           --collect-all huggingface_hub
           --collect-all tokenizers
@@ -166,7 +166,7 @@ jobs:
             --collect-all nvidia.cuda_nvrtc \
             --collect-all nvidia.cuda_runtime \
             --collect-all nvidia.cudnn \
-            --collect-all nvidia.cufft \
+            --collect-all nvidia.curand \
             --collect-all nvidia.nvjitlink \
             --collect-all huggingface_hub \
             --collect-all tokenizers \
@@ -255,7 +255,7 @@ jobs:
           chmod +x "$RUNNER_TEMP/appimagetool"
           mkdir -p dist
           ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 \
-            "$RUNNER_TEMP/appimagetool" --comp xz AppDir \
+            "$RUNNER_TEMP/appimagetool" AppDir \
             dist/telegram-voice-transcriber-x86_64.AppImage
 
       - uses: actions/upload-artifact@v4
