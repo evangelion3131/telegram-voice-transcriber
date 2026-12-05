@@ -2,18 +2,31 @@ import array
 import json
 import logging
 import math
+import os
 import sys
 import time
 import wave
 
+json_fd = os.dup(1)
+json_out = os.fdopen(json_fd, "w", buffering=1, encoding="utf-8")
+
+os.dup2(2, 1)
+sys.stdout = sys.stderr
+
 MODEL_NAME = sys.argv[1] if len(sys.argv) > 1 else "gigaam-v4-e2e-ctc"
 
+os.environ.setdefault("ORT_LOG_SEVERITY_LEVEL", "3")
 logging.basicConfig(
     stream=sys.stderr,
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(message)s",
 )
 logger = logging.getLogger("gigaam-worker")
+
+
+def send_json(payload):
+    json_out.write(json.dumps(payload, ensure_ascii=False) + "\n")
+    json_out.flush()
 
 
 def inspect_wav(path):
@@ -43,22 +56,58 @@ def inspect_wav(path):
         "rms": rms,
     }
 
+
 try:
+    import onnxruntime as ort
     import onnx_asr
 except Exception as exc:
-    logger.exception("failed to import onnx-asr")
-    print(json.dumps({"error": f"Cannot import onnx-asr: {exc}"}), flush=True)
+    logger.exception("failed to import onnxruntime/onnx-asr")
+    send_json({"error": f"Cannot import onnx-asr: {exc}"})
     raise SystemExit(1)
+
+
+def load_model():
+    sess_options = ort.SessionOptions()
+    sess_options.enable_cpu_mem_arena = False
+    sess_options.enable_mem_pattern = False
+
+    available_providers = ort.get_available_providers()
+    if "CUDAExecutionProvider" in available_providers:
+        preload_dlls = getattr(ort, "preload_dlls", None)
+        if preload_dlls:
+            try:
+                preload_dlls(directory="")
+            except Exception:
+                logger.warning("could not preload CUDA/cuDNN libraries", exc_info=True)
+        try:
+            model = onnx_asr.load_model(
+                MODEL_NAME,
+                providers=["CUDAExecutionProvider", "CPUExecutionProvider"],
+                sess_options=sess_options,
+            )
+            logger.info("loaded model with CUDA provider; available providers: %s", available_providers)
+            return model
+        except Exception as exc:
+            logger.warning("CUDA model initialization failed; falling back to CPU: %s", exc)
+    else:
+        logger.info("CUDA provider is unavailable; using CPU")
+
+    return onnx_asr.load_model(
+        MODEL_NAME,
+        providers=["CPUExecutionProvider"],
+        sess_options=sess_options,
+    )
+
 
 try:
-    model = onnx_asr.load_model(MODEL_NAME)
+    model = load_model()
 except Exception as exc:
     logger.exception("failed to load model %s", MODEL_NAME)
-    print(json.dumps({"error": f"Cannot load GigaAM ONNX model {MODEL_NAME}: {exc}"}), flush=True)
+    send_json({"error": f"Cannot load GigaAM ONNX model {MODEL_NAME}: {exc}"})
     raise SystemExit(1)
 
-logger.info("model ready: %s", MODEL_NAME)
-print(json.dumps({"ready": True, "model": MODEL_NAME}), flush=True)
+logger.info("model ready: %s | available ort providers: %s", MODEL_NAME, ort.get_available_providers())
+send_json({"ready": True, "model": MODEL_NAME})
 
 for request_id, line in enumerate(sys.stdin, start=1):
     started = time.monotonic()
@@ -77,13 +126,10 @@ for request_id, line in enumerate(sys.stdin, start=1):
                 stats,
                 type(result).__name__,
             )
-            print(
-                json.dumps({"error": "No speech detected; recognition returned empty text"}),
-                flush=True,
-            )
+            send_json({"error": "No speech detected; recognition returned empty text"})
             continue
 
-        print(json.dumps({"text": text}), flush=True)
+        send_json({"text": text})
         logger.info(
             "request=%d completed duration=%.3fs text_length=%d",
             request_id,
@@ -96,4 +142,4 @@ for request_id, line in enumerate(sys.stdin, start=1):
             request_id,
             time.monotonic() - started,
         )
-        print(json.dumps({"error": str(exc)}), flush=True)
+        send_json({"error": str(exc)})
