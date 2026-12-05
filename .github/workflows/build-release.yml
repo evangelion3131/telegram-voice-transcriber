@@ -64,11 +64,11 @@ jobs:
         shell: bash
         run: |
           python - <<'PY'
-          import site
+          import sysconfig
           import zipfile
           from pathlib import Path
 
-          package_root = Path(site.getsitepackages()[0]) / "nvidia"
+          package_root = Path(sysconfig.get_paths()["purelib"]) / "nvidia"
           components = ("cublas", "cuda_nvrtc", "cuda_runtime", "cudnn", "curand", "nvjitlink")
           libraries = {}
           for component in components:
@@ -188,11 +188,11 @@ jobs:
       - name: Create CUDA runtime archive
         run: |
           python - <<'PY'
-          import site
+          import sysconfig
           import tarfile
           from pathlib import Path
 
-          package_root = Path(site.getsitepackages()[0]) / "nvidia"
+          package_root = Path(sysconfig.get_paths()["purelib"]) / "nvidia"
           components = ("cublas", "cuda_nvrtc", "cuda_runtime", "cudnn", "curand", "nvjitlink")
           libraries = {}
           for component in components:
