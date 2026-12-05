@@ -1,6 +1,6 @@
 (() => {
   const CHANNEL = "telegram-voice-transcriber";
-  const BRIDGE_VERSION = "0.1.3";
+  const BRIDGE_VERSION = "0.1.4";
   const MAX_PROGRESSIVE_AUDIO_BYTES = 25 * 1024 * 1024;
   const PROGRESSIVE_AUDIO_PART_BYTES = 512 * 1024;
 
@@ -264,39 +264,24 @@
     });
   }
 
-  async function fetchMediaWithoutPlayback(url) {
-    const sourceUrl = new URL(url, location.href);
-    if (
-      sourceUrl.origin !== location.origin ||
-      !sourceUrl.pathname.includes("/progressive/")
-    ) {
-      const response = await fetch(sourceUrl.href);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const payload = await response.arrayBuffer();
-      if (payload.byteLength > MAX_PROGRESSIVE_AUDIO_BYTES) {
-        throw new Error("Telegram audio exceeds the 25 MB limit");
-      }
-      return {
-        payload,
-        contentType: response.headers.get("content-type") || "неизвестный тип",
-      };
-    }
-
+  async function readRangedMedia(sourceUrl, firstResponse) {
     const parts = [];
     let totalSize;
     let start = 0;
     let contentType = "неизвестный тип";
     while (totalSize === undefined || start < totalSize) {
       const end = Math.min(start + PROGRESSIVE_AUDIO_PART_BYTES - 1, MAX_PROGRESSIVE_AUDIO_BYTES - 1);
-      const response = await fetch(sourceUrl.href, {
-        headers: { Range: `bytes=${start}-${end}` },
-      });
+      const response = firstResponse && start === 0
+        ? firstResponse
+        : await fetch(sourceUrl.href, {
+          headers: { Range: `bytes=${start}-${end}` },
+        });
       if (response.status !== 206) {
-        throw new Error(`Telegram progressive media returned HTTP ${response.status}`);
+        throw new Error(`Telegram media range request returned HTTP ${response.status}`);
       }
 
       const range = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(response.headers.get("content-range") || "");
-      if (!range) throw new Error("Telegram progressive media omitted Content-Range");
+      if (!range) throw new Error("Telegram media range response omitted Content-Range");
 
       const rangeStart = Number(range[1]);
       const rangeEnd = Number(range[2]);
@@ -307,12 +292,12 @@
         totalSize <= rangeEnd ||
         totalSize > MAX_PROGRESSIVE_AUDIO_BYTES
       ) {
-        throw new Error("Telegram progressive media returned an invalid byte range");
+        throw new Error("Telegram media range response was invalid or exceeded the 25 MB limit");
       }
 
       const part = await response.arrayBuffer();
       if (part.byteLength !== rangeEnd - rangeStart + 1) {
-        throw new Error("Telegram progressive media returned an incomplete byte range");
+        throw new Error("Telegram media range response was incomplete");
       }
       contentType = response.headers.get("content-type") || contentType;
       parts.push(part);
@@ -326,6 +311,26 @@
       offset += part.byteLength;
     }
     return { payload: payload.buffer, contentType };
+  }
+
+  async function fetchMediaWithoutPlayback(url) {
+    const sourceUrl = new URL(url, location.href);
+    const isProgressiveUrl =
+      sourceUrl.origin === location.origin && sourceUrl.pathname.includes("/progressive/");
+    if (isProgressiveUrl) return readRangedMedia(sourceUrl);
+
+    const response = await fetch(sourceUrl.href);
+    if (response.status === 206) return readRangedMedia(sourceUrl, response);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+    const payload = await response.arrayBuffer();
+    if (payload.byteLength > MAX_PROGRESSIVE_AUDIO_BYTES) {
+      throw new Error("Telegram media exceeds the 25 MB limit");
+    }
+    return {
+      payload,
+      contentType: response.headers.get("content-type") || "неизвестный тип",
+    };
   }
 
   window.addEventListener("message", async (event) => {
@@ -412,13 +417,13 @@
         }
       }
 
-      const isVoiceMessage = Boolean(
-        root.matches(".audio.is-voice, .message-content.voice .Audio") ||
-          root.closest(".audio.is-voice, .message-content.voice"),
-      );
-      const isVideoMessage = !isVoiceMessage && Boolean(
+      const isVideoMessage = Boolean(
         root.matches("video") || root.querySelector("video") ||
           root.closest(".RoundVideo, .message-content.round"),
+      );
+      const isVoiceMessage = !isVideoMessage && Boolean(
+        root.matches(".audio.is-voice, .message-content.voice .Audio") ||
+          root.closest(".audio.is-voice, .message-content.voice"),
       );
       const expectedDuration = getMediaDuration(root, button, isVoiceMessage);
       const availableAudioPlayers = isVoiceMessage
@@ -501,9 +506,9 @@
         }
       }
 
-      const candidates = isVoiceMessage
-        ? audioCandidates
-        : [...audioCandidates, ...videoCandidates];
+      const candidates = isVideoMessage
+        ? [...videoCandidates, ...audioCandidates]
+        : audioCandidates;
       if (candidates.length === 0) {
         const error = new Error(
           (isVoiceMessage || isVideoMessage) && expectedDuration !== undefined
