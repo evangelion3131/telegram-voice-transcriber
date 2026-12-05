@@ -16,6 +16,18 @@
   z-index: 1 !important;
 }
 
+.telegram-voice-transcriber-row[data-media-kind="video-preview"] {
+  display: block !important;
+  position: relative !important;
+  width: fit-content !important;
+  max-width: 100% !important;
+}
+
+.telegram-voice-transcriber-row[data-media-kind="video-preview"] > video {
+  display: block !important;
+  max-width: 100% !important;
+}
+
 .telegram-voice-transcriber-row > .Audio {
   flex: 1 1 auto !important;
   min-width: 0 !important;
@@ -45,6 +57,32 @@
   flex: 0 0 28px !important;
 }
 
+.telegram-voice-transcriber-preview {
+  position: relative !important;
+}
+
+.telegram-voice-transcriber-preview > .telegram-voice-transcriber-controls {
+  position: absolute !important;
+  right: 8px !important;
+  bottom: 8px !important;
+  z-index: 999 !important;
+  flex: 0 0 28px !important;
+}
+
+.telegram-voice-transcriber-preview > .telegram-voice-transcriber-controls > .telegram-voice-transcriber-button {
+  background: rgba(0, 0, 0, 0.58) !important;
+  color: #fff !important;
+}
+
+.telegram-voice-transcriber-preview > .telegram-voice-transcriber-controls > .telegram-voice-transcriber-button:hover {
+  background: rgba(0, 0, 0, 0.78) !important;
+}
+
+.telegram-voice-transcriber-hidden-native {
+  display: none !important;
+  pointer-events: none !important;
+}
+
 .telegram-voice-transcriber-controls > .telegram-voice-transcriber-button {
   appearance: none !important;
   box-sizing: border-box !important;
@@ -63,6 +101,7 @@
   background: transparent !important;
   box-shadow: none !important;
   color: var(--color-primary, #3390ec) !important;
+  position: relative !important;
   cursor: pointer !important;
   transition: background-color 120ms ease, transform 120ms ease, opacity 120ms ease !important;
 }
@@ -89,11 +128,36 @@
   outline-offset: 2px !important;
 }
 
-.telegram-voice-transcriber-button > svg {
+.telegram-voice-transcriber-button > .tgico {
   display: block !important;
-  width: 18px !important;
-  height: 18px !important;
+  font-size: 20px !important;
+  line-height: 1 !important;
   pointer-events: none !important;
+}
+
+.telegram-voice-transcriber-button > .loader {
+  display: none !important;
+  position: absolute !important;
+  top: 50% !important;
+  left: 50% !important;
+  transform: translate(-50%, -50%) !important;
+  width: 32px !important;
+  height: 24px !important;
+  pointer-events: none !important;
+}
+
+.telegram-voice-transcriber-button[aria-busy="true"] > .loader {
+  display: block !important;
+}
+
+.telegram-voice-transcriber-button .audio-transcribe-outline {
+  display: block !important;
+  width: 32px !important;
+  height: 24px !important;
+}
+
+.telegram-voice-transcriber-button .audio-transcribe-outline-rect {
+  stroke: currentColor !important;
 }
 
 .telegram-voice-transcriber-controls > .telegram-voice-transcriber-button[aria-busy="true"] {
@@ -109,8 +173,8 @@
   margin: 4px 0 6px !important;
   padding: 8px 10px !important;
   border-radius: 8px !important;
-  background: rgba(0, 0, 0, 0.07) !important;
-  color: var(--color-text, #222) !important;
+  background: rgba(0, 0, 0, 0.72) !important;
+  color: #fff !important;
   font: 13px/1.4 Arial, sans-serif !important;
   white-space: pre-wrap !important;
   overflow-wrap: anywhere !important;
@@ -118,6 +182,12 @@
 
 .telegram-voice-transcriber-result[data-status="error"] {
   color: #b3261e !important;
+}
+
+.telegram-voice-transcriber-result[data-direction="outgoing"] {
+  margin-left: auto !important;
+  margin-right: 0 !important;
+  text-align: right !important;
 }
 
 .telegram-voice-transcriber-result[hidden] {
