@@ -255,7 +255,7 @@ jobs:
           chmod +x "$RUNNER_TEMP/appimagetool"
           mkdir -p dist
           ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 \
-            "$RUNNER_TEMP/appimagetool" AppDir \
+            "$RUNNER_TEMP/appimagetool" --comp xz AppDir \
             dist/telegram-voice-transcriber-x86_64.AppImage
 
       - uses: actions/upload-artifact@v4
