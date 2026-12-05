@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Telegram Voice Transcriber",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Локальная расшифровка голосовых и видеосообщений Telegram с GigaAM v4",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAntiKWAiylIbrQYJeLzmH9H35tEpefBBvJ1cz6A3qhxyV45WZIxkIAbs9URzpttkWWbrP9E1tQr6V9K8BmPUXzaDCdCtu87fBU9mz0dnhZsCjji290vVwosPLcmZBMqUB3N01x2B4W2+xgV5n8fFlf9+W+jHgdELftiPCuKyZ9yR00TCmzSEv57bx3F8jTfeM8YXbs8Jq/hTgR0CciYbs7hnvPGnAAS13BgVlBQLdo0JG2+/G/CPXeKmTdsNnRjUVpzITuSoqhDuJbLfMpwqW4ZWZySqmotrry2ttDvVKtJW9b/QltSgmCcQ6DBFU1RmzfVJlh+7gDoiZnY1BIpt6YwIDAQAB",
   "permissions": ["storage"],

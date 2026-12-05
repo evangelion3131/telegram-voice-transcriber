@@ -1,6 +1,6 @@
 const BACKEND_URL = "http://127.0.0.1:8765/transcribe";
 const API_KEY = "9a2d3085f3831e75f4b8876f7a3a1d418a19ee4dea74a2e6141b4a8c85732707";
-const EXTENSION_VERSION = "0.1.3";
+const EXTENSION_VERSION = "0.1.4";
 const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
 
 function hasMediaSignature(bytes) {
