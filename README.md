@@ -4,7 +4,7 @@
 
 ## Готовые сборки
 
-Workflow собирает три пакета: ZIP для Windows x64, AppImage для Linux x86_64 и `telegram-voice-transcriber.extension.zip` с файлами расширения. В Windows/Linux пакетах уже входят сервер, Python-воркер с `onnx-asr` и `ffmpeg`. Сама модель GigaAM в них не включена: при первом запуске она скачивается с Hugging Face и сохраняется в пользовательском кэше.
+Workflow собирает три пакета: ZIP для Windows x64, AppImage для Linux x86_64 и `telegram-voice-transcriber.extension.zip` с файлами расширения. В Windows/Linux пакетах входят сервер, Python-воркер, CUDA-enabled ONNX Runtime, библиотеки CUDA/cuDNN и `ffmpeg`. Для GPU-распознавания нужна NVIDIA-видеокарта и драйвер с поддержкой CUDA 12.8; если CUDA недоступна, воркер использует CPU. Модель GigaAM в пакеты не включена: при первом запуске она скачивается с Hugging Face и сохраняется в пользовательском кэше.
 
 Сборки создаются автоматически при публикации тега `v...` и вручную:
 
@@ -56,6 +56,17 @@ source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install "onnx-asr[cpu,hub] @ git+https://github.com/istupakov/onnx-asr.git@bfb74a81f8c0e8d695f046ce5b6df40c619ef43d"
 ```
+
+Для NVIDIA GPU вместо CPU-варианта установите CUDA-enabled ONNX Runtime и его библиотеки CUDA/cuDNN:
+
+```bash
+python -m pip uninstall -y onnxruntime
+python -m pip install \
+  "onnx-asr[gpu,hub] @ git+https://github.com/istupakov/onnx-asr.git@bfb74a81f8c0e8d695f046ce5b6df40c619ef43d" \
+  "onnxruntime-gpu[cuda,cudnn]==1.26.0"
+```
+
+Для GPU требуется NVIDIA-драйвер, совместимый с CUDA 12.8. Если CUDA-провайдер недоступен или не запускается, воркер явно переключится на CPU. AMD и Intel GPU этой сборкой не поддерживаются.
 
 Проверьте, что Go установлен:
 
