@@ -32,6 +32,7 @@ func TestInstallCudaRuntimeDownloadsAndCachesWindowsZip(t *testing.T) {
 		"cudart64_12.dll",
 		"curand64_10.dll",
 		"cudnn64_9.dll",
+		"cufft64_11.dll",
 	})
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -78,6 +79,7 @@ func TestInstallCudaRuntimeRejectsChecksumMismatch(t *testing.T) {
 		"cudart64_12.dll",
 		"curand64_10.dll",
 		"cudnn64_9.dll",
+		"cufft64_11.dll",
 	})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(archive)
@@ -122,6 +124,7 @@ func TestExtractCudaTarCreatesRuntimeSymlinks(t *testing.T) {
 		"libcudart.so.12":     "runtime",
 		"libcurand.so.10":     "curand",
 		"libcudnn.so.9.1":     "cudnn",
+		"libcufft.so.11":      "cufft",
 	}
 	for name, contents := range files {
 		if err := writer.WriteHeader(&tar.Header{
@@ -159,6 +162,25 @@ func TestExtractCudaTarCreatesRuntimeSymlinks(t *testing.T) {
 	}
 	if !cudaRuntimeReady(destination, "linux") {
 		t.Fatal("extracted CUDA runtime is missing required libraries")
+	}
+}
+
+func TestCudaRuntimeRequiresCuFFT(t *testing.T) {
+	for goos, libraries := range map[string][]string{
+		"windows": {"cublas64_12.dll", "cudart64_12.dll", "curand64_10.dll", "cudnn64_9.dll"},
+		"linux":   {"libcublas.so.12", "libcudart.so.12", "libcurand.so.10", "libcudnn.so.9"},
+	} {
+		t.Run(goos, func(t *testing.T) {
+			directory := t.TempDir()
+			for _, name := range libraries {
+				if err := os.WriteFile(filepath.Join(directory, name), nil, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if cudaRuntimeReady(directory, goos) {
+				t.Fatal("runtime without cuFFT was marked ready")
+			}
+		})
 	}
 }
 

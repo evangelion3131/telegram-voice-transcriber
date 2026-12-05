@@ -23,6 +23,14 @@ logging.basicConfig(
 )
 logger = logging.getLogger("gigaam-worker")
 
+_cuda_dll_directory_handles = []
+cuda_lib_dir = os.environ.get("GIGAAM_CUDA_LIB_DIR")
+if sys.platform == "win32" and cuda_lib_dir:
+    try:
+        _cuda_dll_directory_handles.append(os.add_dll_directory(cuda_lib_dir))
+    except OSError:
+        logger.warning("could not register CUDA runtime DLL directory", exc_info=True)
+
 
 def send_json(payload):
     json_out.write(json.dumps(payload, ensure_ascii=False) + "\n")
@@ -76,7 +84,7 @@ def load_model():
         preload_dlls = getattr(ort, "preload_dlls", None)
         if preload_dlls:
             try:
-                preload_dlls(directory=os.environ.get("GIGAAM_CUDA_LIB_DIR", ""))
+                preload_dlls(directory=cuda_lib_dir or None)
             except Exception:
                 logger.warning("could not preload CUDA/cuDNN libraries", exc_info=True)
         try:

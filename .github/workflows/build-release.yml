@@ -69,14 +69,14 @@ jobs:
           from pathlib import Path
 
           package_root = Path(sysconfig.get_paths()["purelib"]) / "nvidia"
-          components = ("cublas", "cuda_nvrtc", "cuda_runtime", "cudnn", "curand", "nvjitlink")
+          components = ("cublas", "cuda_nvrtc", "cuda_runtime", "cudnn", "cufft", "curand", "nvjitlink")
           libraries = {}
           for component in components:
               for path in (package_root / component / "bin").glob("*.dll"):
                   if path.name in libraries:
                       raise RuntimeError(f"duplicate CUDA library: {path.name}")
                   libraries[path.name] = path
-          required = {"cublas64_12.dll", "cudart64_12.dll", "curand64_10.dll", "cudnn64_9.dll"}
+          required = {"cublas64_12.dll", "cudart64_12.dll", "curand64_10.dll", "cudnn64_9.dll", "cufft64_11.dll"}
           if not required.issubset(libraries):
               raise RuntimeError(f"missing CUDA DLLs: {sorted(required - libraries.keys())}")
           output = Path("dist/telegram-voice-transcriber-cuda-runtime-windows-x64.zip")
@@ -193,14 +193,14 @@ jobs:
           from pathlib import Path
 
           package_root = Path(sysconfig.get_paths()["purelib"]) / "nvidia"
-          components = ("cublas", "cuda_nvrtc", "cuda_runtime", "cudnn", "curand", "nvjitlink")
+          components = ("cublas", "cuda_nvrtc", "cuda_runtime", "cudnn", "cufft", "curand", "nvjitlink")
           libraries = {}
           for component in components:
               for path in (package_root / component / "lib").glob("*.so*"):
                   if path.name in libraries:
                       raise RuntimeError(f"duplicate CUDA library: {path.name}")
                   libraries[path.name] = path
-          required = {"libcublas.so.12", "libcudart.so.12", "libcurand.so.10", "libcudnn.so.9"}
+          required = {"libcublas.so.12", "libcudart.so.12", "libcurand.so.10", "libcudnn.so.9", "libcufft.so.11"}
           if not required.issubset(libraries):
               raise RuntimeError(f"missing CUDA libraries: {sorted(required - libraries.keys())}")
           output = Path("dist/telegram-voice-transcriber-cuda-runtime-linux-x86_64.tar.gz")

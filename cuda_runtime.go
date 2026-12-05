@@ -44,7 +44,10 @@ func prepareCudaRuntime() {
 		log.Printf("cannot locate user cache; CUDA runtime download skipped: %v", err)
 		return
 	}
-	cacheDir := filepath.Join(cache, "telegram-voice-transcriber", "cuda", releaseTag, runtime.GOOS+"-"+runtime.GOARCH)
+	cacheDir := filepath.Join(
+		cache, "telegram-voice-transcriber", "cuda", releaseTag,
+		runtime.GOOS+"-"+runtime.GOARCH, cudaRuntimeSHA256,
+	)
 	assetURL := fmt.Sprintf(
 		"https://github.com/evangelion3131/telegram-voice-transcriber/releases/download/%s/%s",
 		url.PathEscape(releaseTag),
@@ -329,9 +332,9 @@ func safeLibraryFilename(name string) bool {
 }
 
 func cudaRuntimeReady(directory, goos string) bool {
-	required := []string{"libcublas.so.12", "libcudart.so.12", "libcurand.so.10", "libcudnn.so.9"}
+	required := []string{"libcublas.so.12", "libcudart.so.12", "libcurand.so.10", "libcudnn.so.9", "libcufft.so.11"}
 	if goos == "windows" {
-		required = []string{"cublas64_12.dll", "cudart64_12.dll", "curand64_10.dll", "cudnn64_9.dll"}
+		required = []string{"cublas64_12.dll", "cudart64_12.dll", "curand64_10.dll", "cudnn64_9.dll", "cufft64_11.dll"}
 	} else if goos != "linux" {
 		return false
 	}
